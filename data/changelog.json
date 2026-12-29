@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.2.0",
+    "date": "2026-12-29",
+    "title": "Ascendencia de cualquier persona",
+    "changes": [
+      "La vista «Ascendencia» puede empezar por cualquier persona del árbol.",
+      "Filtros: cantidad de generaciones (3 a 6) y mostrar u ocultar las ramas abiertas.",
+      "Contador de antepasados identificados por generación.",
+      "Botón «Soy …»: el sitio recuerda en tu navegador quién sos y arranca desde vos en Explorar y Ascendencia.",
+      "Desde cada ficha se puede centrar el árbol o ver la ascendencia de esa persona."
+    ]
+  },
+  {
     "version": "1.1.0",
     "date": "2026-12-29",
     "title": "Buzón de aportes activo",

@@ -81,7 +81,7 @@
 
   // ---------- Vista: Explorar ----------
   function viewExplore(id) {
-    const p = byId.get(id) || byId.get(data.rootId);
+    const p = byId.get(id) || byId.get(startId());
     if (history[history.length - 1] !== p.id) history = [...history.filter(h => h !== p.id), p.id].slice(-6);
 
     const parents = parentsOf(p.id);
@@ -161,9 +161,22 @@
   }
 
   // ---------- Vista: Ascendencia ----------
-  function viewPedigree() {
-    const root = data.rootId;
-    const GENS = 5, COL = 230, ROW = 62, CARD_W = 200;
+  const ME_KEY = "arbol.yo";
+  const getMe = () => { try { const id = localStorage.getItem(ME_KEY); return byId.has(id) ? id : null; } catch { return null; } };
+  const setMe = id => { try { id ? localStorage.setItem(ME_KEY, id) : localStorage.removeItem(ME_KEY); } catch {} };
+  const startId = () => getMe() || data.rootId;
+  const GEN_NAMES = ["", "Padres", "Abuelos", "Bisabuelos", "Tatarabuelos", "Trastatarabuelos"];
+  const pedOpts = { gens: 5, showOpen: true };
+
+  function personOptions(selected) {
+    return data.people.slice().sort((a, b) => a.name.localeCompare(b.name, "es"))
+      .map(p => `<option value="${p.id}" ${p.id === selected ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+  }
+
+  function viewPedigree(rootArg) {
+    const root = byId.get(rootArg) ? rootArg : startId();
+    const rootP = byId.get(root);
+    const GENS = pedOpts.gens, COL = 230, ROW = 62, CARD_W = 200;
     const slots = []; // {gen, idx, p, hyp}
     (function walk(p, gen, idx, hyp) {
       slots.push({ gen, idx, p: p || null, hyp });
@@ -172,14 +185,15 @@
       const ps = u ? u.partners.map(x => byId.get(x)) : [];
       const f = ps.find(x => x.sex === "M"), m = ps.find(x => x.sex === "F");
       const h = u?.certainty === "hipotesis";
-      if (f || gen < 3) walk(f, gen + 1, idx * 2, h);
-      if (m || gen < 3) walk(m, gen + 1, idx * 2 + 1, h);
-    })(byId.get(root), 0, 0, false);
+      if (f || pedOpts.showOpen) walk(f, gen + 1, idx * 2, h);
+      if (m || pedOpts.showOpen) walk(m, gen + 1, idx * 2 + 1, h);
+    })(rootP, 0, 0, false);
 
-    const H = Math.pow(2, GENS - 1) * ROW;
-    const pos = s => ({ x: s.gen * COL, y: ((s.idx + 0.5) * H) / Math.pow(2, s.gen) });
-    const key = s => s.gen + ":" + s.idx;
-    const map = new Map(slots.map(s => [key(s), s]));
+    // Altura según las filas que realmente se usan en la última generación con datos.
+    const deepest = Math.max(...slots.map(s => s.gen));
+    const H = Math.max(1, Math.pow(2, deepest)) * ROW;
+    const pos = s => ({ x: s.gen * COL, y: ((s.idx + 0.5) * H) / Math.pow(2, s.gen) - 22 });
+    const map = new Map(slots.map(s => [s.gen + ":" + s.idx, s]));
     let lines = "";
     slots.forEach(s => {
       if (s.gen === 0) return;
@@ -189,23 +203,48 @@
       const x1 = a.x + CARD_W, xm = x1 + (COL - CARD_W) / 2, x2 = b.x;
       lines += `<path d="M${x1} ${a.y + 22} H${xm} V${b.y + 22} H${x2}" fill="none" stroke="#cbbfb0" stroke-width="1.5" ${s.hyp ? 'stroke-dasharray="5 4"' : ""}/>`;
     });
-    const labels = ["Matías", "Padres", "Abuelos", "Bisabuelos", "Tatarabuelos"];
     const cards = slots.map(s => {
       const { x, y } = pos(s);
       return card(s.p, { style: `left:${x}px;top:${y}px`, hyp: s.hyp, tag: s.hyp ? "vínculo hipotético" : "", ghostNote: "Rama abierta" })
         .replace('class="card ghost"', `class="card ghost" style="left:${x}px;top:${y}px"`);
     }).join("");
 
+    const stats = [];
+    for (let g = 1; g < GENS; g++) {
+      const known = slots.filter(s => s.gen === g && s.p).length;
+      stats.push(`<span class="stat"><strong>${known}</strong>/${Math.pow(2, g)} ${GEN_NAMES[g].toLowerCase()}</span>`);
+    }
+    const first = rootP.name.split(" ")[0];
+    const me = getMe();
+    const W = (deepest + 1) * COL;
+
     app.innerHTML = `
-      <section class="intro"><div><h1>Ascendencia</h1>
-      <p>Los dieciséis tatarabuelos posibles de Matías, generación por generación. Seis de los ocho bisabuelos están identificados; la línea de los padres de Rubén sigue abierta.</p></div></section>
+      <section class="intro"><div><h1>Ascendencia de ${esc(first)}</h1>
+      <p>Los antepasados directos de ${esc(rootP.name)}, generación por generación. Elegí otra persona para ver su propia ascendencia.</p></div></section>
+      <div class="controls">
+        <label>Empezar por
+          <select id="ped-root">${personOptions(root)}</select>
+        </label>
+        <div class="control-group" role="group" aria-label="Generaciones">
+          <span>Generaciones</span>
+          ${[3, 4, 5, 6].map(n => `<button class="chip ${n === GENS ? "on" : ""}" data-gens="${n}">${n}</button>`).join("")}
+        </div>
+        <label class="check"><input type="checkbox" id="ped-open" ${pedOpts.showOpen ? "checked" : ""}> Mostrar ramas abiertas</label>
+        ${me === root
+          ? `<span class="me-tag">Sos vos · <button class="link" data-me="">olvidar</button></span>`
+          : `<button class="chip" data-me="${root}">Soy ${esc(first)}</button>`}
+      </div>
+      <div class="stats">${stats.join("")}</div>
       <div class="pedigree-wrap">
-        <div class="ped-head" style="width:${GENS * COL}px">${labels.map((l, i) => `<span style="position:absolute;left:${i * COL}px">${l}</span>`).join("")}</div>
-        <div class="pedigree" style="width:${GENS * COL}px;height:${H + 60}px;margin-top:20px">
-          <svg width="${GENS * COL}" height="${H + 60}">${lines}</svg>
+        <div class="ped-head" style="width:${W}px">${Array.from({ length: deepest + 1 }, (_, i) => `<span style="position:absolute;left:${i * COL}px">${i ? GEN_NAMES[i] : esc(first)}</span>`).join("")}</div>
+        <div class="pedigree" style="width:${W}px;height:${H}px;margin-top:20px">
+          <svg width="${W}" height="${H}">${lines}</svg>
           ${cards}
         </div>
       </div>${legend()}`;
+
+    document.getElementById("ped-root").addEventListener("change", e => { location.hash = `#/ascendencia/${e.target.value}`; });
+    document.getElementById("ped-open").addEventListener("change", e => { pedOpts.showOpen = e.target.checked; viewPedigree(root); });
   }
 
   // ---------- Vista: Personas ----------
@@ -298,6 +337,8 @@
       ${rel("Hijos", childrenOf(id))}
       ${rel("Hermanos", siblingsOf(id))}
       ${!living && p.sources?.length ? `<h4>Fuentes</h4><ul>${p.sources.map(s => `<li>${esc(s)}</li>`).join("")}</ul>` : ""}
+      <h4>Ver en el árbol</h4>
+      <div class="rel-links"><a href="#/persona/${p.id}">Centrar el árbol en ${esc(p.name.split(" ")[0])}</a><a href="#/ascendencia/${p.id}">Ver su ascendencia</a></div>
       <h4>¿Sabés algo más?</h4>
       <a class="btn secondary" href="#/aportes/${p.id}">Aportar un dato sobre ${esc(p.name.split(" ")[0])}</a>`;
     drawer.classList.add("open");
@@ -316,17 +357,21 @@
     const [, view = "", arg] = location.hash.split("/");
     const tab = { "": "explorar", persona: "explorar", ascendencia: "ascendencia", personas: "personas", novedades: "novedades", aportes: "aportes" }[view] || "explorar";
     document.querySelectorAll(".tabs a").forEach(a => a.classList.toggle("active", a.dataset.tab === tab));
-    if (view === "ascendencia") viewPedigree();
+    if (view === "ascendencia") viewPedigree(arg && decodeURIComponent(arg));
     else if (view === "personas") viewPeople();
     else if (view === "novedades") viewChangelog();
     else if (view === "aportes") viewFeedback(arg);
-    else viewExplore(arg ? decodeURIComponent(arg) : data.rootId);
+    else viewExplore(arg ? decodeURIComponent(arg) : startId());
     window.scrollTo({ top: 0 });
   }
 
   document.addEventListener("click", e => {
     const goto = e.target.closest("[data-goto]");
     if (goto) { location.hash = `#/persona/${goto.dataset.goto}`; return; }
+    const gens = e.target.closest("[data-gens]");
+    if (gens) { pedOpts.gens = +gens.dataset.gens; viewPedigree(location.hash.split("/")[2]); return; }
+    const meBtn = e.target.closest("[data-me]");
+    if (meBtn) { setMe(meBtn.dataset.me); viewPedigree(location.hash.split("/")[2] || meBtn.dataset.me); return; }
     const chip = e.target.closest("[data-filter]");
     if (chip) { peopleFilter = chip.dataset.filter; viewPeople(); return; }
     const c = e.target.closest("[data-person]");
