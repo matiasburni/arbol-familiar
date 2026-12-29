@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.1.0",
+    "date": "2026-12-29",
+    "title": "Buzón de aportes activo",
+    "changes": [
+      "El formulario «Aportar datos» ya funciona: los mensajes llegan en privado y no se publican.",
+      "Cada ficha tiene un botón para aportar un dato sobre esa persona."
+    ]
+  },
+  {
     "version": "1.0.0",
     "date": "2026-12-29",
     "title": "Primera versión pública",
